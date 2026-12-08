@@ -1,6 +1,8 @@
 package com.parasaurpal.tagdecklauncher
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 class LauncherRepository(context: Context) {
     private val prefs = context.getSharedPreferences("tagdeck_launcher", Context.MODE_PRIVATE)
@@ -23,5 +25,45 @@ class LauncherRepository(context: Context) {
             .putBoolean("labels_visible", settings.labelsVisible)
             .putBoolean("dock_visible", settings.dockVisible)
             .apply()
+    }
+
+    fun loadItems(): List<LauncherItem> = runCatching {
+        val array = JSONArray(prefs.getString("workspace_items", "[]"))
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(LauncherItem(
+                    id = item.getString("id"),
+                    packageName = item.getString("package"),
+                    activityName = item.getString("activity"),
+                    page = item.getInt("page"),
+                    x = item.getDouble("x").toFloat(),
+                    y = item.getDouble("y").toFloat(),
+                    label = item.getString("label"),
+                    kind = item.optString("kind", "app"),
+                    size = item.optDouble("size", 1.0).toFloat(),
+                    zIndex = item.optInt("z", 0)
+                ))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveItems(items: List<LauncherItem>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id)
+                put("package", item.packageName)
+                put("activity", item.activityName)
+                put("page", item.page)
+                put("x", item.x)
+                put("y", item.y)
+                put("label", item.label)
+                put("kind", item.kind)
+                put("size", item.size)
+                put("z", item.zIndex)
+            })
+        }
+        prefs.edit().putString("workspace_items", array.toString()).apply()
     }
 }
