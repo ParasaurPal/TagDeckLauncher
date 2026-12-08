@@ -42,7 +42,8 @@ class LauncherRepository(context: Context) {
                     label = item.getString("label"),
                     kind = item.optString("kind", "app"),
                     size = item.optDouble("size", 1.0).toFloat(),
-                    zIndex = item.optInt("z", 0)
+                    zIndex = item.optInt("z", 0),
+                    appWidgetId = item.optInt("widget_id", -1)
                 ))
             }
         }
@@ -62,6 +63,7 @@ class LauncherRepository(context: Context) {
                 put("kind", item.kind)
                 put("size", item.size)
                 put("z", item.zIndex)
+                put("widget_id", item.appWidgetId)
             })
         }
         prefs.edit().putString("workspace_items", array.toString()).apply()
