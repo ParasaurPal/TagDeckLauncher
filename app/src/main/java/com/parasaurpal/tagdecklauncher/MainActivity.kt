@@ -403,11 +403,14 @@ private fun LauncherScreen(
                         }) { Icon(Icons.Default.Remove, "Shrink", tint = Color.White) }
                         Text("SIZE ${(selected.size * 100).roundToInt()}%", color = Color.White, fontSize = 11.sp)
                         if (selected.kind == "app") {
-                            TextButton(onClick = {
-                                changeItems { list -> list.map { if (it.id == selected.id) it.copy(isDocked = !it.isDocked) else it } }
-                                selectedId = null
-                            }) { Text(if (selected.isDocked) "Unpin" else "Dock") }
-                            TextButton(onClick = { folderPickerOpen = true }) { Text("Folder") }
+                            TextButton(
+                                enabled = selected.isDocked || dockItems.size < 5,
+                                onClick = {
+                                    changeItems { list -> list.map { if (it.id == selected.id) it.copy(isDocked = !it.isDocked) else it } }
+                                    selectedId = null
+                                }
+                            ) { Text(if (selected.isDocked) "Unpin" else "Dock") }
+                            if (!selected.isDocked) TextButton(onClick = { folderPickerOpen = true }) { Text("Folder") }
                         }
                         IconButton(onClick = {
                             changeItems { list -> list.map { if (it.id == selected.id) it.copy(size = (it.size + .1f).coerceAtMost(1.8f)) else it } }
