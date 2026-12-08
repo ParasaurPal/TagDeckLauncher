@@ -166,7 +166,7 @@ private fun LauncherScreen(
     val visibleApps = apps.filter { it.label.contains(search, ignoreCase = true) }
     val availableWidgets = remember(widgetPickerOpen) {
         if (widgetPickerOpen) widgetManager.installedProviders.sortedBy {
-            runCatching { it.loadLabel(context).toString().lowercase() }.getOrDefault("")
+            runCatching { it.loadLabel(context.packageManager).toString().lowercase() }.getOrDefault("")
         } else emptyList()
     }
 
@@ -176,7 +176,7 @@ private fun LauncherScreen(
     }
 
     fun placeWidget(widgetId: Int, provider: AppWidgetProviderInfo) {
-        val label = runCatching { provider.loadLabel(context).toString() }
+        val label = runCatching { provider.loadLabel(context.packageManager).toString() }
             .getOrDefault(provider.provider.className.substringAfterLast('.'))
         val newItem = LauncherItem(
             id = UUID.randomUUID().toString(),
@@ -583,13 +583,13 @@ private fun LauncherScreen(
                 } else {
                     LazyColumn(modifier = Modifier.height(440.dp)) {
                         items(availableWidgets, key = { it.provider.flattenToString() }) { info ->
-                            val label = runCatching { info.loadLabel(context).toString() }
+                            val label = runCatching { info.loadLabel(context.packageManager).toString() }
                                 .getOrDefault(info.provider.className.substringAfterLast('.'))
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable { requestWidget(info) }.padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val icon = runCatching { info.loadIcon(context) }.getOrNull()
+                                val icon = runCatching { info.loadIcon(context, context.resources.displayMetrics.densityDpi) }.getOrNull()
                                 if (icon != null) {
                                     AndroidView(
                                         factory = { android.widget.ImageView(it).apply { setImageDrawable(icon) } },
