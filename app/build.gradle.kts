@@ -16,8 +16,18 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("TAGDECK_KEYSTORE_PATH") ?: "release-keystore.jks")
+            storePassword = System.getenv("TAGDECK_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("TAGDECK_KEY_ALIAS")
+            keyPassword = System.getenv("TAGDECK_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
