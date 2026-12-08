@@ -7,14 +7,17 @@ import org.json.JSONObject
 class LauncherRepository(context: Context) {
     private val prefs = context.getSharedPreferences("tagdeck_launcher", Context.MODE_PRIVATE)
 
-    fun loadSettings(): LauncherSettings = LauncherSettings(
-        pageCount = prefs.getInt("page_count", 3).coerceIn(1, 12),
-        currentPage = prefs.getInt("current_page", 1).coerceAtLeast(0),
-        columns = prefs.getInt("columns", 4).coerceIn(3, 8),
-        iconScale = prefs.getFloat("icon_scale", 1f).coerceIn(0.6f, 1.5f),
-        labelsVisible = prefs.getBoolean("labels_visible", true),
-        dockVisible = prefs.getBoolean("dock_visible", true)
-    )
+    fun loadSettings(): LauncherSettings {
+        val pageCount = prefs.getInt("page_count", 3).coerceIn(1, 12)
+        return LauncherSettings(
+            pageCount = pageCount,
+            currentPage = prefs.getInt("current_page", 1).coerceIn(0, pageCount - 1),
+            columns = prefs.getInt("columns", 4).coerceIn(3, 8),
+            iconScale = prefs.getFloat("icon_scale", 1f).coerceIn(0.6f, 1.5f),
+            labelsVisible = prefs.getBoolean("labels_visible", true),
+            dockVisible = prefs.getBoolean("dock_visible", true)
+        )
+    }
 
     fun saveSettings(settings: LauncherSettings) {
         prefs.edit()
