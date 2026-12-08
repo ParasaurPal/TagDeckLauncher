@@ -1,5 +1,11 @@
 # TagDeckLauncher
 
+[![Download Latest APK](https://img.shields.io/badge/Download-Latest%20APK-2ea44f?logo=android&logoColor=white)](https://github.com/ParasaurPal/TagDeckLauncher/releases/download/latest/app-debug.apk)
+
+**[⬇ Download the latest TagDeckLauncher APK](https://github.com/ParasaurPal/TagDeckLauncher/releases/download/latest/app-debug.apk)** · [View release details](https://github.com/ParasaurPal/TagDeckLauncher/releases/tag/latest)
+
+The APK link above is permanent. Every successful build from the `main` branch automatically updates the APK at that same link.
+
 A native Android launcher project inspired by the flexibility and customization of Total Launcher. This is an independent implementation; it does not include Total Launcher code, assets, or branding.
 
 ## Implemented
@@ -17,7 +23,7 @@ A native Android launcher project inspired by the flexibility and customization 
 - Installed-widget picker, system binding permission flow, and provider configuration flow.
 - Embedded Android widget views on the freeform workspace.
 - Material 3 Compose interface.
-- GitHub Actions debug APK build and artifact upload on pushes and pull requests.
+- GitHub Actions debug APK build and automatic latest-release publishing.
 
 ## Build
 
@@ -42,4 +48,4 @@ Widget resizing and robust drag interaction, gesture mapping, icon pack support,
 
 ## Automated builds
 
-GitHub Actions runs a debug build for pushes and pull requests targeting `main`. Download the generated `tagdecklauncher-debug` artifact from the workflow run's Artifacts section. A passing CI build confirms compilation only; device testing is still required.
+GitHub Actions builds the debug APK for pushes to `main` and pull requests. Pull requests produce a temporary workflow artifact; successful builds from `main` also publish or replace the APK in the permanent [Latest APK release](https://github.com/ParasaurPal/TagDeckLauncher/releases/tag/latest). Device testing is still required; a passing CI build confirms compilation and packaging, not on-device behavior.
