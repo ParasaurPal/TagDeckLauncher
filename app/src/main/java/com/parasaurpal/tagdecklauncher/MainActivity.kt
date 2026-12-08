@@ -669,7 +669,7 @@ private fun AppSidebar(
         Column(
             Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
                 .fillMaxHeight().width(300.dp).background(Color(0xFF171E2B))
-                .clickable(enabled = false) {}.padding(horizontal = 16.dp, vertical = 18.dp)
+                .clickable { }.padding(horizontal = 16.dp, vertical = 18.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
@@ -696,12 +696,10 @@ private fun AppSidebar(
                                     overflow = TextOverflow.Ellipsis)
                                 Text(app.category, color = Color(0xFF9CA8BC), fontSize = 10.sp)
                             }
-                            if (!left) {
-                                IconButton(onClick = { onToggleFavorite(app) }) {
-                                    Icon(if (app.packageName + "/" + app.activityName in favorites)
-                                        Icons.Default.Star else Icons.Default.StarBorder,
-                                        "Toggle favorite", tint = Color(0xFFFFD36A))
-                                }
+                            IconButton(onClick = { onToggleFavorite(app) }) {
+                                Icon(if (app.packageName + "/" + app.activityName in favorites)
+                                    Icons.Default.Star else Icons.Default.StarBorder,
+                                    "Toggle favorite", tint = Color(0xFFFFD36A))
                             }
                         }
                     }
