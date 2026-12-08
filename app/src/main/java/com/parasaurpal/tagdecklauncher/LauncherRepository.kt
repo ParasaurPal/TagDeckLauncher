@@ -30,6 +30,12 @@ class LauncherRepository(context: Context) {
             .apply()
     }
 
+    fun loadFavorites(): Set<String> = prefs.getStringSet("favorite_apps", emptySet())?.toSet() ?: emptySet()
+
+    fun saveFavorites(favorites: Set<String>) {
+        prefs.edit().putStringSet("favorite_apps", favorites.toSet()).apply()
+    }
+
     fun loadItems(): List<LauncherItem> = runCatching {
         val array = JSONArray(prefs.getString("workspace_items", "[]"))
         buildList {
