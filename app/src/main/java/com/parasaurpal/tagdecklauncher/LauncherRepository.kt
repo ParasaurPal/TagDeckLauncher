@@ -43,7 +43,9 @@ class LauncherRepository(context: Context) {
                     kind = item.optString("kind", "app"),
                     size = item.optDouble("size", 1.0).toFloat(),
                     zIndex = item.optInt("z", 0),
-                    appWidgetId = item.optInt("widget_id", -1)
+                    appWidgetId = item.optInt("widget_id", -1),
+                    isDocked = item.optBoolean("docked", false),
+                    parentFolderId = item.optString("folder_parent", "").takeIf { it.isNotBlank() }
                 ))
             }
         }
@@ -64,6 +66,8 @@ class LauncherRepository(context: Context) {
                 put("size", item.size)
                 put("z", item.zIndex)
                 put("widget_id", item.appWidgetId)
+                put("docked", item.isDocked)
+                put("folder_parent", item.parentFolderId ?: "")
             })
         }
         prefs.edit().putString("workspace_items", array.toString()).apply()
