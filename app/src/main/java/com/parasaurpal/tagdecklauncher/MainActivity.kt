@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
@@ -83,7 +82,6 @@ class MainActivity : ComponentActivity() {
                     },
                     initialSettings = repository.loadSettings(),
                     onSettingsChanged = repository::saveSettings,
-                    onAddWidget = { startActivity(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)) }
                 )
             }
         }
@@ -121,8 +119,7 @@ private fun LauncherScreen(
     loadApps: () -> List<LauncherApp>,
     launchApp: (LauncherApp) -> Unit,
     initialSettings: LauncherSettings,
-    onSettingsChanged: (LauncherSettings) -> Unit,
-    onAddWidget: () -> Unit
+    onSettingsChanged: (LauncherSettings) -> Unit
 ) {
     val context = LocalContext.current
     var apps by remember { mutableStateOf(emptyList<LauncherApp>()) }
@@ -174,9 +171,6 @@ private fun LauncherScreen(
                     Row {
                         IconButton(onClick = { editorOpen = true }) {
                             Icon(Icons.Default.Edit, "Edit home screen", tint = Color.White)
-                        }
-                        IconButton(onClick = onAddWidget) {
-                            Icon(Icons.Default.Add, "Add widget", tint = Color.White)
                         }
                         IconButton(onClick = { drawerOpen = true; search = "" }) {
                             Icon(Icons.Default.Apps, "Open app drawer", tint = Color.White)
