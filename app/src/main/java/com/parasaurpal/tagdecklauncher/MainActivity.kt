@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -83,6 +87,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         repository = LauncherRepository(this)
         widgetManager = AppWidgetManager.getInstance(this)
         widgetHost = AppWidgetHost(this, 0x5444)
@@ -261,7 +270,7 @@ private fun LauncherScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF10131B)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(top = 28.dp, bottom = 10.dp).padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
