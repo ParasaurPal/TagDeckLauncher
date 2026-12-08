@@ -17,7 +17,9 @@ data class LauncherItem(
     val kind: String = "app",
     val size: Float = 1f,
     val zIndex: Int = 0,
-    val appWidgetId: Int = -1
+    val appWidgetId: Int = -1,
+    val isDocked: Boolean = false,
+    val parentFolderId: String? = null
 )
 
 data class LauncherSettings(
