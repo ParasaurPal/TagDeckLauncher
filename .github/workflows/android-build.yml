@@ -44,17 +44,46 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish or update Latest APK release
+      - name: Build permanently signed release APK
+        id: signed
         if: github.event_name != 'pull_request'
+        env:
+          TAGDECK_KEYSTORE_BASE64: ${{ secrets.TAGDECK_KEYSTORE_BASE64 }}
+          TAGDECK_KEYSTORE_PASSWORD: ${{ secrets.TAGDECK_KEYSTORE_PASSWORD }}
+          TAGDECK_KEY_ALIAS: ${{ secrets.TAGDECK_KEY_ALIAS }}
+          TAGDECK_KEY_PASSWORD: ${{ secrets.TAGDECK_KEY_PASSWORD }}
+          TAGDECK_KEYSTORE_PATH: ${{ runner.temp }}/tagdecklauncher-release.jks
+        run: |
+          if [ -z "$TAGDECK_KEYSTORE_BASE64" ] || [ -z "$TAGDECK_KEYSTORE_PASSWORD" ] || [ -z "$TAGDECK_KEY_ALIAS" ] || [ -z "$TAGDECK_KEY_PASSWORD" ]; then
+            echo "::notice::Signing secrets are not configured yet; skipping signed release."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$TAGDECK_KEYSTORE_BASE64" | base64 --decode > "$TAGDECK_KEYSTORE_PATH"
+          test -s "$TAGDECK_KEYSTORE_PATH"
+          gradle assembleRelease
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed release APK artifact
+        if: steps.signed.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tagdecklauncher-signed-release
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish or update Latest APK release
+        if: github.event_name != 'pull_request' && steps.signed.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest APK
+          name: Latest Signed APK
           target_commitish: main
           body: |
             Automatically updated by the successful Android build workflow.
-            This release always contains the newest debug APK built from the main branch.
-          files: app/build/outputs/apk/debug/app-debug.apk
+            This release contains the newest APK signed with the permanent TagDeckLauncher release key.
+          files: app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true
