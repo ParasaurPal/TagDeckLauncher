@@ -10,11 +10,14 @@ A native Android launcher project inspired by the flexibility and customization 
 - Multi-page home workspace.
 - Freeform app placement with drag positioning.
 - Per-item icon sizing, layer ordering, and removal.
+- App folders with multiple apps grouped under a single workspace item.
+- Persistent five-slot dock with edit-mode pin and unpin controls.
 - Persistent workspace positions and settings.
 - Native Android AppWidgetHost integration.
 - Installed-widget picker, system binding permission flow, and provider configuration flow.
 - Embedded Android widget views on the freeform workspace.
 - Material 3 Compose interface.
+- GitHub Actions debug APK build and artifact upload on pushes and pull requests.
 
 ## Build
 
@@ -35,4 +38,8 @@ The debug APK is produced at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Next development stages
 
-Widget resizing and robust drag interaction, folders, customizable docks, gesture mapping, icon packs, theme import/export, backup/restore, and compatibility polish.
+Widget resizing and robust drag interaction, gesture mapping, icon pack support, theme import/export, backup/restore, and compatibility polish.
+
+## Automated builds
+
+GitHub Actions runs a debug build for pushes and pull requests targeting `main`. Download the generated `tagdecklauncher-debug` artifact from the workflow run's Artifacts section. A passing CI build confirms compilation only; device testing is still required.
