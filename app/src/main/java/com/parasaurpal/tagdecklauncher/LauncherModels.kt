@@ -14,7 +14,9 @@ data class LauncherItem(
     val x: Float,
     val y: Float,
     val label: String,
-    val kind: String = "app"
+    val kind: String = "app",
+    val size: Float = 1f,
+    val zIndex: Int = 0
 )
 
 data class LauncherSettings(
