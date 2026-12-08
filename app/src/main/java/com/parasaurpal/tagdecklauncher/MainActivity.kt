@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +52,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -103,6 +111,8 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 LauncherScreen(
                     loadApps = { queryLaunchableApps() },
+                    initialFavorites = repository.loadFavorites(),
+                    onFavoritesChanged = repository::saveFavorites,
                     launchApp = { app ->
                         val intent = Intent(Intent.ACTION_MAIN).apply {
                             component = ComponentName(app.packageName, app.activityName)
@@ -140,7 +150,18 @@ class MainActivity : ComponentActivity() {
                 LauncherApp(
                     label = info.loadLabel(packageManager).toString(),
                     packageName = activity.packageName,
-                    activityName = activity.name
+                    activityName = activity.name,
+                    category = when (activity.applicationInfo.category) {
+                        android.content.pm.ApplicationInfo.CATEGORY_GAME -> "Games"
+                        android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> "Audio"
+                        android.content.pm.ApplicationInfo.CATEGORY_VIDEO -> "Video"
+                        android.content.pm.ApplicationInfo.CATEGORY_IMAGE -> "Photos"
+                        android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> "Social"
+                        android.content.pm.ApplicationInfo.CATEGORY_NEWS -> "News"
+                        android.content.pm.ApplicationInfo.CATEGORY_MAPS -> "Maps"
+                        android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Productivity"
+                        else -> "Other"
+                    }
                 )
             }
             .distinctBy { it.packageName to it.activityName }
@@ -151,6 +172,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun LauncherScreen(
     loadApps: () -> List<LauncherApp>,
+    initialFavorites: Set<String>,
+    onFavoritesChanged: (Set<String>) -> Unit,
     launchApp: (LauncherApp) -> Unit,
     widgetHost: AppWidgetHost,
     widgetManager: AppWidgetManager,
@@ -164,6 +187,8 @@ private fun LauncherScreen(
     var settings by remember { mutableStateOf(initialSettings) }
     var workspaceItems by remember { mutableStateOf(initialItems) }
     var drawerOpen by remember { mutableStateOf(false) }
+    var sidebarOpen by remember { mutableStateOf<String?>(null) }
+    var favoriteKeys by remember { mutableStateOf(initialFavorites) }
     var widgetPickerOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -294,7 +319,7 @@ private fun LauncherScreen(
                             if (editing) "Finish editing" else "Edit workspace",
                             tint = if (editing) Color(0xFF9DCAFF) else Color.White)
                     }
-                    IconButton(onClick = { drawerOpen = true; search = "" }) {
+                    IconButton(onClick = { sidebarOpen = "right"; search = "" }) {
                         Icon(Icons.Default.Apps, "App drawer", tint = Color.White)
                     }
                 }
@@ -455,7 +480,7 @@ private fun LauncherScreen(
                 ) {
                     Text("Add items to your canvas", color = Color(0xFFB8C4D8), fontSize = 11.sp)
                     Row {
-                        TextButton(onClick = { drawerOpen = true; search = "" }) { Text("+ Apps") }
+                        TextButton(onClick = { sidebarOpen = "right"; search = "" }) { Text("+ Apps") }
                         TextButton(onClick = { widgetPickerOpen = true }) { Text("+ Widgets") }
                     }
                 }
@@ -481,56 +506,53 @@ private fun LauncherScreen(
         }
     }
 
-    if (drawerOpen) {
-        AlertDialog(
-            onDismissRequest = { drawerOpen = false },
-            title = { Text(if (editing) "Add apps to workspace" else "All apps") },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = search, onValueChange = { search = it },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("Search apps") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4), modifier = Modifier.height(420.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        gridItems(visibleApps, key = { it.packageName + it.activityName }) { app ->
-                            AppTile(app = app, showLabel = true, onClick = {
-                                if (editing) {
-                                    val alreadyAdded = workspaceItems.any {
-                                        it.page == settings.currentPage && it.kind == "app" &&
-                                            it.packageName == app.packageName && it.activityName == app.activityName
-                                    }
-                                    if (!alreadyAdded) {
-                                        val count = workspaceItems.count { it.page == settings.currentPage }
-                                        val newItem = LauncherItem(
-                                            id = UUID.randomUUID().toString(),
-                                            packageName = app.packageName,
-                                            activityName = app.activityName,
-                                            page = settings.currentPage,
-                                            x = .08f + (count % 4) * .22f,
-                                            y = .12f + (count / 4) * .18f,
-                                            label = app.label,
-                                            zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1
-                                        )
-                                        changeItems { it + newItem }
-                                        selectedId = newItem.id
-                                    }
-                                } else {
-                                    launchApp(app)
-                                }
-                                drawerOpen = false
-                            })
-                        }
-                    }
-                }
+
+    // Swipe inward from either edge to open its matching sidebar.
+    Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(24.dp)
+        .pointerInput(Unit) {
+            var distance = 0f
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                onDragEnd = { if (distance > 42f) { sidebarOpen = "left"; search = "" }; distance = 0f }
+            )
+        })
+    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp)
+        .pointerInput(Unit) {
+            var distance = 0f
+            detectHorizontalDragGestures(
+                onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                onDragEnd = { if (distance < -42f) { sidebarOpen = "right"; search = "" }; distance = 0f }
+            )
+        })
+
+    if (sidebarOpen != null) {
+        AppSidebar(
+            side = sidebarOpen!!, apps = apps, favorites = favoriteKeys, search = search,
+            onSearchChange = { search = it },
+            onToggleFavorite = { app ->
+                val key = app.packageName + "/" + app.activityName
+                favoriteKeys = if (key in favoriteKeys) favoriteKeys - key else favoriteKeys + key
+                onFavoritesChanged(favoriteKeys)
             },
-            confirmButton = { TextButton(onClick = { drawerOpen = false }) { Text("Close") } }
+            onClose = { sidebarOpen = null },
+            onSelectApp = { app ->
+                if (editing) {
+                    val exists = workspaceItems.any { it.page == settings.currentPage && it.kind == "app" &&
+                        it.packageName == app.packageName && it.activityName == app.activityName }
+                    if (!exists) {
+                        val count = workspaceItems.count { it.page == settings.currentPage }
+                        val item = LauncherItem(
+                            id = UUID.randomUUID().toString(), packageName = app.packageName,
+                            activityName = app.activityName, page = settings.currentPage,
+                            x = .08f + (count % 4) * .22f, y = .12f + (count / 4) * .18f,
+                            label = app.label, zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1
+                        )
+                        changeItems { it + item }
+                        selectedId = item.id
+                    }
+                } else launchApp(app)
+                sidebarOpen = null
+            }
         )
     }
 
@@ -620,6 +642,86 @@ private fun LauncherScreen(
             },
             confirmButton = { TextButton(onClick = { widgetPickerOpen = false }) { Text("Close") } }
         )
+    }
+}
+
+
+@Composable
+private fun AppSidebar(
+    side: String,
+    apps: List<LauncherApp>,
+    favorites: Set<String>,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onToggleFavorite: (LauncherApp) -> Unit,
+    onClose: () -> Unit,
+    onSelectApp: (LauncherApp) -> Unit
+) {
+    var category by remember { mutableStateOf("All categories") }
+    var menuOpen by remember { mutableStateOf(false) }
+    val left = side == "left"
+    val categories = listOf("All categories") + apps.map { it.category }.distinct().sorted()
+    val source = if (left) apps.filter { it.packageName + "/" + it.activityName in favorites } else apps
+    val shown = source.filter { it.label.contains(search, ignoreCase = true) &&
+        (left || category == "All categories" || it.category == category) }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { onClose() }) {
+        Column(
+            Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
+                .fillMaxHeight().width(300.dp).background(Color(0xFF171E2B))
+                .clickable(enabled = false) {}.padding(horizontal = 16.dp, vertical = 18.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (left) "FAVORITES" else "ALL APPS", color = Color.White,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close sidebar", tint = Color.White) }
+            }
+            OutlinedTextField(value = search, onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+            Spacer(Modifier.height(12.dp))
+            if (shown.isEmpty()) {
+                Text(if (left) "No favorites yet. Open All Apps and tap a star to add one." else "No apps found.",
+                    color = Color(0xFF9CA8BC), fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+            } else {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(shown, key = { it.packageName + it.activityName }) { app ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectApp(app) }.padding(vertical = 5.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            AppTile(app = app, showLabel = false, onClick = { onSelectApp(app) })
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text(app.label, color = Color.White, fontSize = 13.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text(app.category, color = Color(0xFF9CA8BC), fontSize = 10.sp)
+                            }
+                            if (!left) {
+                                IconButton(onClick = { onToggleFavorite(app) }) {
+                                    Icon(if (app.packageName + "/" + app.activityName in favorites)
+                                        Icons.Default.Star else Icons.Default.StarBorder,
+                                        "Toggle favorite", tint = Color(0xFFFFD36A))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (!left) {
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    TextButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Category: $category", color = Color(0xFFBBD8FF))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        categories.forEach { name ->
+                            DropdownMenuItem(text = { Text(name) }, onClick = {
+                                category = name
+                                menuOpen = false
+                            })
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
