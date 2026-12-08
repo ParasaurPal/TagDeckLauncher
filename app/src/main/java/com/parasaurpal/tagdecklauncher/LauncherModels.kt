@@ -3,7 +3,8 @@ package com.parasaurpal.tagdecklauncher
 data class LauncherApp(
     val label: String,
     val packageName: String,
-    val activityName: String
+    val activityName: String,
+    val category: String = "Other"
 )
 
 data class LauncherItem(
