@@ -186,7 +186,6 @@ private fun LauncherScreen(
     var apps by remember { mutableStateOf(emptyList<LauncherApp>()) }
     var settings by remember { mutableStateOf(initialSettings) }
     var workspaceItems by remember { mutableStateOf(initialItems) }
-    var drawerOpen by remember { mutableStateOf(false) }
     var sidebarOpen by remember { mutableStateOf<String?>(null) }
     var favoriteKeys by remember { mutableStateOf(initialFavorites) }
     var widgetPickerOpen by remember { mutableStateOf(false) }
@@ -507,55 +506,57 @@ private fun LauncherScreen(
     }
 
 
-    // Swipe inward from either edge to open its matching sidebar.
-    Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(24.dp)
-        .pointerInput(Unit) {
-            var distance = 0f
-            detectHorizontalDragGestures(
-                onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
-                onDragEnd = { if (distance > 42f) { sidebarOpen = "left"; search = "" }; distance = 0f }
+    Box(Modifier.fillMaxSize()) {
+        // Swipe inward from either edge to open its matching sidebar.
+        Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(24.dp)
+            .pointerInput(Unit) {
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                    onDragEnd = { if (distance > 42f) { sidebarOpen = "left"; search = "" }; distance = 0f }
+                )
+            })
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp)
+            .pointerInput(Unit) {
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
+                    onDragEnd = { if (distance < -42f) { sidebarOpen = "right"; search = "" }; distance = 0f }
+                )
+            })
+    
+        if (sidebarOpen != null) {
+            AppSidebar(
+                side = sidebarOpen!!, apps = apps, favorites = favoriteKeys, search = search,
+                onSearchChange = { search = it },
+                onToggleFavorite = { app ->
+                    val key = app.packageName + "/" + app.activityName
+                    favoriteKeys = if (key in favoriteKeys) favoriteKeys - key else favoriteKeys + key
+                    onFavoritesChanged(favoriteKeys)
+                },
+                onClose = { sidebarOpen = null },
+                onSelectApp = { app ->
+                    if (editing) {
+                        val exists = workspaceItems.any { it.page == settings.currentPage && it.kind == "app" &&
+                            it.packageName == app.packageName && it.activityName == app.activityName }
+                        if (!exists) {
+                            val count = workspaceItems.count { it.page == settings.currentPage }
+                            val item = LauncherItem(
+                                id = UUID.randomUUID().toString(), packageName = app.packageName,
+                                activityName = app.activityName, page = settings.currentPage,
+                                x = .08f + (count % 4) * .22f, y = .12f + (count / 4) * .18f,
+                                label = app.label, zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1
+                            )
+                            changeItems { it + item }
+                            selectedId = item.id
+                        }
+                    } else launchApp(app)
+                    sidebarOpen = null
+                }
             )
-        })
-    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp)
-        .pointerInput(Unit) {
-            var distance = 0f
-            detectHorizontalDragGestures(
-                onHorizontalDrag = { change, amount -> change.consume(); distance += amount },
-                onDragEnd = { if (distance < -42f) { sidebarOpen = "right"; search = "" }; distance = 0f }
-            )
-        })
-
-    if (sidebarOpen != null) {
-        AppSidebar(
-            side = sidebarOpen!!, apps = apps, favorites = favoriteKeys, search = search,
-            onSearchChange = { search = it },
-            onToggleFavorite = { app ->
-                val key = app.packageName + "/" + app.activityName
-                favoriteKeys = if (key in favoriteKeys) favoriteKeys - key else favoriteKeys + key
-                onFavoritesChanged(favoriteKeys)
-            },
-            onClose = { sidebarOpen = null },
-            onSelectApp = { app ->
-                if (editing) {
-                    val exists = workspaceItems.any { it.page == settings.currentPage && it.kind == "app" &&
-                        it.packageName == app.packageName && it.activityName == app.activityName }
-                    if (!exists) {
-                        val count = workspaceItems.count { it.page == settings.currentPage }
-                        val item = LauncherItem(
-                            id = UUID.randomUUID().toString(), packageName = app.packageName,
-                            activityName = app.activityName, page = settings.currentPage,
-                            x = .08f + (count % 4) * .22f, y = .12f + (count / 4) * .18f,
-                            label = app.label, zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1
-                        )
-                        changeItems { it + item }
-                        selectedId = item.id
-                    }
-                } else launchApp(app)
-                sidebarOpen = null
-            }
-        )
+        }
+    
     }
-
     if (folderPickerOpen) {
         val source = workspaceItems.firstOrNull { it.id == selectedId }
         val candidates = workspaceItems.filter { it.page == settings.currentPage && it.kind == "app" && !it.isDocked && it.parentFolderId == null && it.id != selectedId }
