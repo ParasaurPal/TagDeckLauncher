@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -154,11 +155,14 @@ private fun LauncherScreen(
     var editing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var folderOpenId by remember { mutableStateOf<String?>(null) }
+    var folderPickerOpen by remember { mutableStateOf(false) }
     var pendingWidgetId by remember { mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID) }
     var pendingProvider by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
 
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { loadApps() } }
-    val currentItems = workspaceItems.filter { it.page == settings.currentPage }.sortedBy { it.zIndex }
+    val currentItems = workspaceItems.filter { it.page == settings.currentPage && !it.isDocked && it.parentFolderId == null }.sortedBy { it.zIndex }
+    val dockItems = workspaceItems.filter { it.isDocked && it.kind == "app" }.sortedBy { it.zIndex }.take(5)
     val visibleApps = apps.filter { it.label.contains(search, ignoreCase = true) }
     val availableWidgets = remember(widgetPickerOpen) {
         if (widgetPickerOpen) widgetManager.installedProviders.sortedBy {
@@ -288,13 +292,14 @@ private fun LauncherScreen(
                 val canvasHeight = maxHeight
                 Box(Modifier.fillMaxSize()) {
                     currentItems.forEach { item ->
+                        val isFolder = item.kind == "folder"
                         val widgetInfo = if (item.kind == "widget" && item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                             widgetManager.getAppWidgetInfo(item.appWidgetId)
                         } else null
                         val app = if (item.kind == "app") apps.firstOrNull {
                             it.packageName == item.packageName && it.activityName == item.activityName
                         } else null
-                        if (app != null || widgetInfo != null) {
+                        if (app != null || widgetInfo != null || isFolder) {
                             val itemWidth = if (widgetInfo != null) 220.dp * item.size else 76.dp
                             val itemHeight = if (widgetInfo != null) 150.dp * item.size else 90.dp
                             Box(
@@ -334,6 +339,10 @@ private fun LauncherScreen(
                                         },
                                         modifier = Modifier.width(itemWidth).height(itemHeight)
                                     )
+                                } else if (isFolder) {
+                                    FolderTile(label = item.label, scale = item.size, onClick = {
+                                        if (editing) selectedId = item.id else folderOpenId = item.id
+                                    })
                                 } else if (app != null) {
                                     AppTile(app = app, showLabel = settings.labelsVisible, scale = item.size, onClick = {
                                         if (editing) selectedId = item.id else launchApp(app)
@@ -363,6 +372,23 @@ private fun LauncherScreen(
                 }
             }
 
+            if (settings.dockVisible) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)
+                        .clip(RoundedCornerShape(22.dp)).background(Color(0xFF202838)).padding(horizontal = 6.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dockItems.forEach { dockItem ->
+                        val dockApp = apps.firstOrNull { it.packageName == dockItem.packageName && it.activityName == dockItem.activityName }
+                        if (dockApp != null) AppTile(app = dockApp, showLabel = false, scale = .82f, onClick = {
+                            if (editing) selectedId = dockItem.id else launchApp(dockApp)
+                        })
+                    }
+                    if (dockItems.isEmpty()) Text("Dock · pin apps while editing", color = Color(0xFF8290A7), fontSize = 10.sp)
+                }
+            }
+
             if (editing && selectedId != null) {
                 val selected = workspaceItems.firstOrNull { it.id == selectedId }
                 if (selected != null) {
@@ -376,6 +402,13 @@ private fun LauncherScreen(
                             changeItems { list -> list.map { if (it.id == selected.id) it.copy(size = (it.size - .1f).coerceAtLeast(.65f)) else it } }
                         }) { Icon(Icons.Default.Remove, "Shrink", tint = Color.White) }
                         Text("SIZE ${(selected.size * 100).roundToInt()}%", color = Color.White, fontSize = 11.sp)
+                        if (selected.kind == "app") {
+                            TextButton(onClick = {
+                                changeItems { list -> list.map { if (it.id == selected.id) it.copy(isDocked = !it.isDocked) else it } }
+                                selectedId = null
+                            }) { Text(if (selected.isDocked) "Unpin" else "Dock") }
+                            TextButton(onClick = { folderPickerOpen = true }) { Text("Folder") }
+                        }
                         IconButton(onClick = {
                             changeItems { list -> list.map { if (it.id == selected.id) it.copy(size = (it.size + .1f).coerceAtMost(1.8f)) else it } }
                         }) { Icon(Icons.Default.Add, "Enlarge", tint = Color.White) }
@@ -389,7 +422,10 @@ private fun LauncherScreen(
                             if (selected.kind == "widget" && selected.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                                 widgetHost.deleteAppWidgetId(selected.appWidgetId)
                             }
-                            changeItems { list -> list.filterNot { it.id == selected.id } }
+                            changeItems { list ->
+                                if (selected.kind == "folder") list.filterNot { it.id == selected.id }.map { if (it.parentFolderId == selected.id) it.copy(parentFolderId = null) else it }
+                                else list.filterNot { it.id == selected.id }
+                            }
                             selectedId = null
                         }) { Icon(Icons.Default.Delete, "Remove from workspace", tint = Color(0xFFFF9A9A)) }
                     }
@@ -482,6 +518,58 @@ private fun LauncherScreen(
         )
     }
 
+    if (folderPickerOpen) {
+        val source = workspaceItems.firstOrNull { it.id == selectedId }
+        val candidates = workspaceItems.filter { it.page == settings.currentPage && it.kind == "app" && !it.isDocked && it.parentFolderId == null && it.id != selectedId }
+        AlertDialog(
+            onDismissRequest = { folderPickerOpen = false },
+            title = { Text("Create folder") },
+            text = {
+                Column {
+                    Text("Choose another app to group with ${source?.label ?: "this app"}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyColumn(modifier = Modifier.height(320.dp)) {
+                        items(candidates, key = { it.id }) { candidate ->
+                            TextButton(onClick = {
+                                if (source != null) {
+                                    val folderId = UUID.randomUUID().toString()
+                                    val folder = LauncherItem(
+                                        id = folderId, packageName = "", activityName = "", page = settings.currentPage,
+                                        x = ((source.x + candidate.x) / 2f).coerceIn(0f, 1f),
+                                        y = ((source.y + candidate.y) / 2f).coerceIn(0f, 1f),
+                                        label = "Folder", kind = "folder", zIndex = maxOf(source.zIndex, candidate.zIndex) + 1
+                                    )
+                                    changeItems { list -> list.map { if (it.id == source.id || it.id == candidate.id) it.copy(parentFolderId = folderId) else it } + folder }
+                                    selectedId = folderId
+                                }
+                                folderPickerOpen = false
+                            }, modifier = Modifier.fillMaxWidth()) { Text(candidate.label, color = MaterialTheme.colorScheme.onSurface) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { folderPickerOpen = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (folderOpenId != null) {
+        val folderItems = workspaceItems.filter { it.parentFolderId == folderOpenId && it.kind == "app" }
+        AlertDialog(
+            onDismissRequest = { folderOpenId = null },
+            title = { Text(workspaceItems.firstOrNull { it.id == folderOpenId }?.label ?: "Folder") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(folderItems, key = { it.id }) { child ->
+                        val childApp = apps.firstOrNull { it.packageName == child.packageName && it.activityName == child.activityName }
+                        if (childApp != null) TextButton(onClick = { folderOpenId = null; launchApp(childApp) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(childApp.label, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { folderOpenId = null }) { Text("Close") } }
+        )
+    }
+
     if (widgetPickerOpen) {
         AlertDialog(
             onDismissRequest = { widgetPickerOpen = false },
@@ -550,5 +638,21 @@ private fun AppTile(
             Spacer(Modifier.height(4.dp))
             Text(app.label, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+@Composable
+private fun FolderTile(label: String, scale: Float, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(76.dp).clickable(onClick = onClick).padding(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size((48f * scale).dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF35445B)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("▦", color = Color(0xFFBBD8FF), fontSize = (27f * scale).sp)
+        }
+        Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
