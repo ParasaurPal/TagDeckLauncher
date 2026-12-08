@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -56,9 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -279,7 +277,8 @@ private fun LauncherScreen(
                     Text("Pages: ${settings.pageCount}")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
-                            settings = settings.copy(pageCount = (settings.pageCount - 1).coerceAtLeast(1), currentPage = settings.currentPage.coerceAtMost(settings.pageCount - 2))
+                            val newCount = (settings.pageCount - 1).coerceAtLeast(1)
+                            settings = settings.copy(pageCount = newCount, currentPage = settings.currentPage.coerceAtMost(newCount - 1))
                             onSettingsChanged(settings)
                         }) { Text("−") }
                         TextButton(onClick = {
