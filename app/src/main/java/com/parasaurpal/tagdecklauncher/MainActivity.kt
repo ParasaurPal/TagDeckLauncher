@@ -1,13 +1,17 @@
 package com.parasaurpal.tagdecklauncher
 
+import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -24,15 +28,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -91,6 +96,8 @@ class MainActivity : ComponentActivity() {
                         }
                         runCatching { startActivity(intent) }
                     },
+                    widgetHost = widgetHost,
+                    widgetManager = widgetManager,
                     initialSettings = repository.loadSettings(),
                     initialItems = repository.loadItems(),
                     onSettingsChanged = repository::saveSettings,
@@ -131,26 +138,121 @@ class MainActivity : ComponentActivity() {
 private fun LauncherScreen(
     loadApps: () -> List<LauncherApp>,
     launchApp: (LauncherApp) -> Unit,
+    widgetHost: AppWidgetHost,
+    widgetManager: AppWidgetManager,
     initialSettings: LauncherSettings,
     initialItems: List<LauncherItem>,
     onSettingsChanged: (LauncherSettings) -> Unit,
     onItemsChanged: (List<LauncherItem>) -> Unit
 ) {
+    val context = LocalContext.current
     var apps by remember { mutableStateOf(emptyList<LauncherApp>()) }
     var settings by remember { mutableStateOf(initialSettings) }
     var workspaceItems by remember { mutableStateOf(initialItems) }
     var drawerOpen by remember { mutableStateOf(false) }
+    var widgetPickerOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var pendingWidgetId by remember { mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID) }
+    var pendingProvider by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
 
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { loadApps() } }
     val currentItems = workspaceItems.filter { it.page == settings.currentPage }.sortedBy { it.zIndex }
     val visibleApps = apps.filter { it.label.contains(search, ignoreCase = true) }
+    val availableWidgets = remember(widgetPickerOpen) {
+        if (widgetPickerOpen) widgetManager.installedProviders.sortedBy {
+            runCatching { it.loadLabel(context.packageManager).toString().lowercase() }.getOrDefault("")
+        } else emptyList()
+    }
 
     fun changeItems(transform: (List<LauncherItem>) -> List<LauncherItem>) {
         workspaceItems = transform(workspaceItems)
         onItemsChanged(workspaceItems)
+    }
+
+    fun placeWidget(widgetId: Int, provider: AppWidgetProviderInfo) {
+        val label = runCatching { provider.loadLabel(context.packageManager).toString() }
+            .getOrDefault(provider.provider.className.substringAfterLast('.'))
+        val newItem = LauncherItem(
+            id = UUID.randomUUID().toString(),
+            packageName = provider.provider.packageName,
+            activityName = provider.provider.className,
+            page = settings.currentPage,
+            x = .04f + (workspaceItems.count { it.page == settings.currentPage } % 2) * .48f,
+            y = .08f + (workspaceItems.count { it.page == settings.currentPage } / 2) * .25f,
+            label = label,
+            kind = "widget",
+            size = 1f,
+            zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1,
+            appWidgetId = widgetId
+        )
+        changeItems { it + newItem }
+        selectedId = newItem.id
+        editing = true
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingProvider = null
+    }
+
+    val configureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val provider = pendingProvider
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
+            placeWidget(id, provider)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetHost.deleteAppWidgetId(id)
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingProvider = null
+        }
+    }
+
+    val bindLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val id = pendingWidgetId
+        val provider = pendingProvider
+        if (result.resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
+            val boundInfo = widgetManager.getAppWidgetInfo(id) ?: provider
+            if (boundInfo.configure != null) {
+                val configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                    component = boundInfo.configure
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                }
+                configureLauncher.launch(configureIntent)
+            } else {
+                placeWidget(id, boundInfo)
+            }
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetHost.deleteAppWidgetId(id)
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingProvider = null
+        }
+    }
+
+    fun requestWidget(provider: AppWidgetProviderInfo) {
+        val id = widgetHost.allocateAppWidgetId()
+        pendingWidgetId = id
+        pendingProvider = provider
+        if (widgetManager.bindAppWidgetIdIfAllowed(id, provider.provider)) {
+            if (provider.configure != null) {
+                val configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                    component = provider.configure
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                }
+                configureLauncher.launch(configureIntent)
+            } else {
+                placeWidget(id, provider)
+            }
+        } else {
+            val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
+            }
+            bindLauncher.launch(bindIntent)
+        }
+        widgetPickerOpen = false
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF10131B)) {
@@ -186,23 +288,30 @@ private fun LauncherScreen(
                 val canvasHeight = maxHeight
                 Box(Modifier.fillMaxSize()) {
                     currentItems.forEach { item ->
-                        val app = apps.firstOrNull {
+                        val widgetInfo = if (item.kind == "widget" && item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            widgetManager.getAppWidgetInfo(item.appWidgetId)
+                        } else null
+                        val app = if (item.kind == "app") apps.firstOrNull {
                             it.packageName == item.packageName && it.activityName == item.activityName
-                        }
-                        if (app != null) {
+                        } else null
+                        if (app != null || widgetInfo != null) {
+                            val itemWidth = if (widgetInfo != null) 220.dp * item.size else 76.dp
+                            val itemHeight = if (widgetInfo != null) 150.dp * item.size else 90.dp
                             Box(
                                 modifier = Modifier
                                     .offset {
                                         IntOffset(
-                                            (item.x.coerceIn(0f, 1f) * (canvasWidth - 76.dp).toPx()).roundToInt(),
-                                            (item.y.coerceIn(0f, 1f) * (canvasHeight - 90.dp).toPx()).roundToInt()
+                                            (item.x.coerceIn(0f, 1f) * (canvasWidth - itemWidth).coerceAtLeast(0.dp).toPx()).roundToInt(),
+                                            (item.y.coerceIn(0f, 1f) * (canvasHeight - itemHeight).coerceAtLeast(0.dp).toPx()).roundToInt()
                                         )
                                     }
-                                    .pointerInput(item.id, editing) {
+                                    .pointerInput(item.id, editing, canvasWidth, canvasHeight) {
                                         if (editing) detectDragGestures { change, drag ->
                                             change.consume()
-                                            val dx = drag.x / size.width.coerceAtLeast(1)
-                                            val dy = drag.y / size.height.coerceAtLeast(1)
+                                            val maxX = (canvasWidth - itemWidth).toPx().coerceAtLeast(1f)
+                                            val maxY = (canvasHeight - itemHeight).toPx().coerceAtLeast(1f)
+                                            val dx = drag.x / maxX
+                                            val dy = drag.y / maxY
                                             changeItems { list ->
                                                 list.map {
                                                     if (it.id == item.id) it.copy(
@@ -213,16 +322,25 @@ private fun LauncherScreen(
                                             }
                                         }
                                     }
+                                    .then(if (editing) Modifier.clickable { selectedId = item.id } else Modifier)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (selectedId == item.id && editing) Color(0x664A83B8) else Color.Transparent)
-                                    .clickable {
-                                        if (editing) selectedId = item.id else launchApp(app)
-                                    }
-                                    .padding(5.dp)
+                                    .padding(4.dp)
                             ) {
-                                AppTile(app = app, showLabel = settings.labelsVisible, scale = item.size, onClick = {
-                                    if (editing) selectedId = item.id else launchApp(app)
-                                })
+                                if (widgetInfo != null) {
+                                    AndroidView(
+                                        factory = { viewContext ->
+                                            widgetHost.createView(viewContext, item.appWidgetId, widgetInfo).apply {
+                                                setAppWidget(item.appWidgetId, widgetInfo)
+                                            }
+                                        },
+                                        modifier = Modifier.width(itemWidth).height(itemHeight)
+                                    )
+                                } else if (app != null) {
+                                    AppTile(app = app, showLabel = settings.labelsVisible, scale = item.size, onClick = {
+                                        if (editing) selectedId = item.id else launchApp(app)
+                                    })
+                                }
                             }
                         }
                     }
@@ -233,7 +351,7 @@ private fun LauncherScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("Your space.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                            Text("Tap Edit, then add apps to arrange your workspace.",
+                            Text("Tap Edit, then add apps or widgets.",
                                 color = Color(0xFF9CA8BC), fontSize = 13.sp)
                         }
                     }
@@ -270,6 +388,9 @@ private fun LauncherScreen(
                             changeItems { list -> list.map { if (it.id == selected.id) it.copy(zIndex = (list.minOfOrNull { x -> x.zIndex } ?: 0) - 1) else it } }
                         }) { Icon(Icons.Default.ArrowDownward, "Send backward", tint = Color.White) }
                         IconButton(onClick = {
+                            if (selected.kind == "widget" && selected.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                                widgetHost.deleteAppWidgetId(selected.appWidgetId)
+                            }
                             changeItems { list -> list.filterNot { it.id == selected.id } }
                             selectedId = null
                         }) { Icon(Icons.Default.Delete, "Remove from workspace", tint = Color(0xFFFF9A9A)) }
@@ -282,8 +403,11 @@ private fun LauncherScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Select an item to resize or layer", color = Color(0xFFB8C4D8), fontSize = 11.sp)
-                    TextButton(onClick = { drawerOpen = true; search = "" }) { Text("+ Add apps") }
+                    Text("Add items to your canvas", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+                    Row {
+                        TextButton(onClick = { drawerOpen = true; search = "" }) { Text("+ Apps") }
+                        TextButton(onClick = { widgetPickerOpen = true }) { Text("+ Widgets") }
+                    }
                 }
             } else {
                 Row(
@@ -325,20 +449,22 @@ private fun LauncherScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(visibleApps, key = { it.packageName + it.activityName }) { app ->
+                        gridItems(visibleApps, key = { it.packageName + it.activityName }) { app ->
                             AppTile(app = app, showLabel = true, onClick = {
                                 if (editing) {
                                     val alreadyAdded = workspaceItems.any {
-                                        it.page == settings.currentPage && it.packageName == app.packageName && it.activityName == app.activityName
+                                        it.page == settings.currentPage && it.kind == "app" &&
+                                            it.packageName == app.packageName && it.activityName == app.activityName
                                     }
                                     if (!alreadyAdded) {
+                                        val count = workspaceItems.count { it.page == settings.currentPage }
                                         val newItem = LauncherItem(
                                             id = UUID.randomUUID().toString(),
                                             packageName = app.packageName,
                                             activityName = app.activityName,
                                             page = settings.currentPage,
-                                            x = .08f + (workspaceItems.count { it.page == settings.currentPage } % 4) * .22f,
-                                            y = .12f + (workspaceItems.count { it.page == settings.currentPage } / 4) * .18f,
+                                            x = .08f + (count % 4) * .22f,
+                                            y = .12f + (count / 4) * .18f,
                                             label = app.label,
                                             zIndex = (workspaceItems.maxOfOrNull { it.zIndex } ?: 0) + 1
                                         )
@@ -355,6 +481,42 @@ private fun LauncherScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { drawerOpen = false }) { Text("Close") } }
+        )
+    }
+
+    if (widgetPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { widgetPickerOpen = false },
+            title = { Text("Choose a widget") },
+            text = {
+                if (availableWidgets.isEmpty()) {
+                    Text("No installed apps currently provide home-screen widgets.")
+                } else {
+                    LazyColumn(modifier = Modifier.height(440.dp)) {
+                        items(availableWidgets, key = { it.provider.flattenToString() }) { info ->
+                            val label = runCatching { info.loadLabel(context.packageManager).toString() }
+                                .getOrDefault(info.provider.className.substringAfterLast('.'))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { requestWidget(info) }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val icon = runCatching { info.loadIcon(context.packageManager) }.getOrNull()
+                                if (icon != null) {
+                                    AndroidView(
+                                        factory = { android.widget.ImageView(it).apply { setImageDrawable(icon) } },
+                                        modifier = Modifier.size(42.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(start = 12.dp)) {
+                                    Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                                    Text(info.provider.packageName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { widgetPickerOpen = false }) { Text("Close") } }
         )
     }
 }
