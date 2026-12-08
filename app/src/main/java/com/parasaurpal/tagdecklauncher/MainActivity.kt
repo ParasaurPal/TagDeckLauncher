@@ -330,9 +330,7 @@ private fun LauncherScreen(
                                 if (widgetInfo != null) {
                                     AndroidView(
                                         factory = { viewContext ->
-                                            widgetHost.createView(viewContext, item.appWidgetId, widgetInfo).apply {
-                                                setAppWidget(item.appWidgetId, widgetInfo)
-                                            }
+                                            widgetHost.createView(viewContext, item.appWidgetId, widgetInfo)
                                         },
                                         modifier = Modifier.width(itemWidth).height(itemHeight)
                                     )
